@@ -10,6 +10,8 @@ async function startServer(t, options = {}) {
   const server = createServer({
     webhookUrl: testWebhook,
     fetchImpl: async () => new Response(null, { status: 204 }),
+    siteOrigin: null,
+    requireAuth: false,
     ...options
   });
   await new Promise((resolve, reject) => {

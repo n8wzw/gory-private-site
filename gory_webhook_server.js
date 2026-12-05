@@ -214,9 +214,13 @@ function extractMultipartPayload(body, contentType) {
 function createServer(options = {}) {
   const webhookUrl = validateWebhookUrl(options.webhookUrl ?? process.env.DISCORD_WEBHOOK_URL);
   const siteOrigin = validateSiteOrigin(
-    options.siteOrigin ?? process.env.SITE_ORIGIN ?? process.env.RENDER_EXTERNAL_URL
+    options.siteOrigin !== undefined
+      ? options.siteOrigin
+      : process.env.SITE_ORIGIN ?? process.env.RENDER_EXTERNAL_URL
   );
   const requireAuth = options.requireAuth ?? (process.env.NODE_ENV === 'production');
+  const enforceProductionConfig = options.enforceProductionConfig ??
+    (require.main === module && process.env.NODE_ENV === 'production');
   const authUser = options.authUser ?? process.env.SITE_USER ?? null;
   const authPassword = options.authPassword ?? process.env.SITE_PASSWORD ?? null;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -235,10 +239,10 @@ function createServer(options = {}) {
   if (requireAuth && Buffer.byteLength(authPassword, 'utf8') < 16) {
     throw new Error('SITE_PASSWORD must contain at least 16 characters.');
   }
-  if (process.env.NODE_ENV === 'production' && !webhookUrl) {
+  if (enforceProductionConfig && !webhookUrl) {
     throw new Error('Set DISCORD_WEBHOOK_URL before starting the production service.');
   }
-  if (process.env.NODE_ENV === 'production' && !siteOrigin) {
+  if (enforceProductionConfig && !siteOrigin) {
     throw new Error('Set SITE_ORIGIN or use a platform that provides RENDER_EXTERNAL_URL.');
   }
 
