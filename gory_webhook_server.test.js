@@ -35,6 +35,24 @@ test('health reports configuration without exposing the webhook URL', async t =>
   assert.equal(JSON.stringify(body).includes('test-token'), false);
 });
 
+test('local pair-room module is served without a cloud setup', async t => {
+  const { baseUrl } = await startServer(t);
+  const response = await fetch(`${baseUrl}/pair-room.js`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /javascript/);
+  const script = await response.text();
+  assert.match(script, /localStorage/);
+  assert.doesNotMatch(script, /supabase|api\/public-config/i);
+});
+
+test('old conversations page is served separately for its own tab', async t => {
+  const { baseUrl } = await startServer(t);
+  const response = await fetch(`${baseUrl}/old-conversations.html`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  assert.match(await response.text(), /محادثاتي/);
+});
+
 test('valid JSON payload is forwarded and reports success', async t => {
   let forwarded;
   const { baseUrl, origin } = await startServer(t, {

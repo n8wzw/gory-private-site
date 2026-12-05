@@ -7,11 +7,13 @@ const { timingSafeEqual } = require('node:crypto');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const APP_FILE = path.join(__dirname, 'gory_chat_merged.html');
+const CHAT_HISTORY_FILE = path.join(__dirname, 'chat-history.html');
 const JSON_LIMIT = 1024 * 1024;
 const UPLOAD_LIMIT = 25 * 1024 * 1024 + 512 * 1024;
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 60;
 const WEBHOOK_PATTERN = /^\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+\/?$/;
+const PAIR_ROOM_FILE = path.join(__dirname, 'pair-room.js');
 
 function validateWebhookUrl(rawUrl) {
   if (!rawUrl) return null;
@@ -227,6 +229,7 @@ function createServer(options = {}) {
   const authPassword = options.authPassword ?? process.env.SITE_PASSWORD ?? null;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const appFile = options.appFile ?? APP_FILE;
+  const pairRoomFile = options.pairRoomFile ?? PAIR_ROOM_FILE;
   const rateLimit = options.rateLimit ?? RATE_LIMIT;
   const now = options.now ?? Date.now;
   const requestsByIp = new Map();
@@ -267,6 +270,34 @@ function createServer(options = {}) {
       return unauthorized(response);
     }
     if (requireAuth) failedAuthByIp.delete(request.socket.remoteAddress || 'unknown');
+
+    if (request.method === 'GET' && requestUrl.pathname === '/pair-room.js') {
+      try {
+        const script = await fs.readFile(pairRoomFile);
+        response.writeHead(200, {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        return response.end(script);
+      } catch {
+        return jsonResponse(response, 500, { ok: false, error: 'تعذر تحميل كود غرفة جوري.' });
+      }
+    }
+
+    if (request.method === 'GET' && requestUrl.pathname === '/old-conversations.html') {
+      try {
+        const html = await fs.readFile(options.chatHistoryFile ?? CHAT_HISTORY_FILE);
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        return response.end(html);
+      } catch {
+        return jsonResponse(response, 500, { ok: false, error: 'تعذر تحميل ملف المحادثات القديمة.' });
+      }
+    }
 
     if (request.method === 'GET' &&
         (requestUrl.pathname === '/' || requestUrl.pathname === '/gory_chat_merged.html')) {
@@ -367,4 +398,10 @@ if (require.main === module) {
   }
 }
 
-module.exports = { createServer, requestHasAllowedOrigin, validatePayload, validateSiteOrigin, validateWebhookUrl };
+module.exports = {
+  createServer,
+  requestHasAllowedOrigin,
+  validatePayload,
+  validateSiteOrigin,
+  validateWebhookUrl
+};
