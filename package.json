@@ -1,0 +1,12 @@
+{
+  "name": "gory-private-site",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node gory_webhook_server.js",
+    "test": "node --test"
+  }
+}
