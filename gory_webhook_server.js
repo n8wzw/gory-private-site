@@ -212,7 +212,9 @@ function extractMultipartPayload(body, contentType) {
 }
 
 function createServer(options = {}) {
-  const webhookUrl = validateWebhookUrl(options.webhookUrl ?? process.env.DISCORD_WEBHOOK_URL);
+  const webhookUrl = validateWebhookUrl(
+    options.webhookUrl !== undefined ? options.webhookUrl : process.env.DISCORD_WEBHOOK_URL
+  );
   const siteOrigin = validateSiteOrigin(
     options.siteOrigin !== undefined
       ? options.siteOrigin
